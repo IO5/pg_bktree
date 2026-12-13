@@ -143,16 +143,12 @@ SELECT bitstring_to_int64(int64_to_bitstring(9223372036854775807)) = 92233720368
 -- We expect these to fail
 SELECT bitstring_to_int64('01111111111111111111111111111111111111111111111111111111111111110');
 ERROR:  bitstring_to_int64() input MUST be 64 characters long. Passed string length: 65
-
 SELECT bitstring_to_int64('111111111111111111111111111111111111111111111111111111111111110');
 ERROR:  bitstring_to_int64() input MUST be 64 characters long. Passed string length: 63
-
 SELECT bitstring_to_int64('11111111111111111111xx111111111111111111111111111111111111111110');
 ERROR:  bitstring_to_int64() input can only contain either '1' or '0'. Found bad char 'x' at index 20
-
 SELECT bitstring_to_int64('wat');
 ERROR:  bitstring_to_int64() input MUST be 64 characters long. Passed string length: 3
-
 -- Validate the hamming distance operator
 -- A lot of this is trying to break anything that depends on the
 -- sign bit when it shouldn't. Some of it is just silly, some of

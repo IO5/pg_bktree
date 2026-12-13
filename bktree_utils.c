@@ -75,7 +75,7 @@ bitstring_to_int64(PG_FUNCTION_ARGS)
 	{
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-				 errmsg("bitstring_to_int64() input MUST be 64 characters long. Passed string length: %ld\n",
+				 errmsg("bitstring_to_int64() input MUST be 64 characters long. Passed string length: %zu",
 						strlen(arg))));
 	}
 	for (idx = 0; idx < BITSTRING_LEN_BITS; idx += 1)
@@ -92,7 +92,7 @@ bitstring_to_int64(PG_FUNCTION_ARGS)
 		{
 			ereport(ERROR,
 					(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-					 errmsg("bitstring_to_int64() input can only contain either '1' or '0'. Found bad char '%c' at index %d\n",
+					 errmsg("bitstring_to_int64() input can only contain either '1' or '0'. Found bad char '%c' at index %d",
 					 		arg[idx], idx)));
 
 		}

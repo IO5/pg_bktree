@@ -132,11 +132,10 @@ bktree_picksplit(PG_FUNCTION_ARGS)
 	int bestIndex = in->nTuples / 2;
 	int64_t this_node_hash = DatumGetInt64(in->datums[bestIndex]);
 
-	fprintf_to_ereport("bktree_picksplit across %d tuples, with child-node count of %d (bestindex %d), on value %016x", in->nTuples, in->nTuples, bestIndex, this_node_hash);
+	fprintf_to_ereport("bktree_picksplit across %d tuples (bestindex %d), on value %016llx", in->nTuples, bestIndex, (unsigned long long) this_node_hash);
 
 	out->hasPrefix = true;
 	out->prefixDatum = in->datums[bestIndex];
-	fprintf_to_ereport("Get data value: %ld, %ld", DatumGetInt64(in->datums[bestIndex]), out->prefixDatum);
 
 	out->mapTuplesToNodes = palloc(sizeof(int)   * in->nTuples);
 	out->leafTupleDatums  = palloc(sizeof(Datum) * in->nTuples);
@@ -230,7 +229,7 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), queryTargetValue);
 
-				fprintf_to_ereport("RTLeftStrategyNumber search for %ld with distance of %ld", queryTargetValue, queryDistance);
+				fprintf_to_ereport("bktree_inner_consistent area search for %lld with distance of %lld", (long long) queryTargetValue, (long long) queryDistance);
 
 				// By the triangle inequality, matches can only be in child nodes at
 				// distances hamming(search_hash, node_hash) - search distance ->
@@ -245,7 +244,7 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 
 			case BKTREE_EQUAL_STRATEGY:
 				// Equality: only the child at exactly the prefix->value distance.
-				fprintf_to_ereport("bktree_inner_consistent RTEqualStrategyNumber");
+				fprintf_to_ereport("bktree_inner_consistent equality search");
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), DatumGetInt64(in->scankeys[i].sk_argument));
 
 				minDistance = int_max(minDistance, distance);
@@ -306,8 +305,9 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 
 					distance = f_hamming(DatumGetInt64(in->leafDatum), queryHash);
 
-					fprintf_to_ereport("bktree_leaf_consistent RTContainedByStrategyNumber");
-					fprintf_to_ereport("Searching for %ld with distance %ld, current node %ld, distance %d", queryHash, queryDistance, DatumGetInt64(in->leafDatum), distance);
+					fprintf_to_ereport("bktree_leaf_consistent area search for %lld with distance %lld, leaf %lld, distance %lld",
+									   (long long) queryHash, (long long) queryDistance,
+									   (long long) DatumGetInt64(in->leafDatum), (long long) distance);
 
 					res = (distance <= queryDistance);
 				}
@@ -317,7 +317,7 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 				// For the equal operator, the two parameters are both int8,
 				// so we just get the distance, and check if it's zero
 
-				fprintf_to_ereport("bktree_leaf_consistent RTEqualStrategyNumber");
+				fprintf_to_ereport("bktree_leaf_consistent equality search");
 				distance = f_hamming(DatumGetInt64(in->leafDatum), DatumGetInt64(in->scankeys[i].sk_argument));
 				res = (distance == 0);
 				break;
