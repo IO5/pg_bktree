@@ -1,12 +1,16 @@
 -- Objects belonging to the extension, and parallel safety of functions.
+-- Array types are left out: PostgreSQL 17 records bktree_area[] as an
+-- extension member, older versions do not.
 CREATE VIEW bktree_objects AS
 SELECT pg_describe_object(d.classid, d.objid, 0) AS object,
        p.proparallel AS parallel
 FROM pg_depend d
 LEFT JOIN pg_proc p ON d.classid = 'pg_proc'::regclass AND p.oid = d.objid
+LEFT JOIN pg_type t ON d.classid = 'pg_type'::regclass AND t.oid = d.objid
 WHERE d.refclassid = 'pg_extension'::regclass
   AND d.refobjid = (SELECT oid FROM pg_extension WHERE extname = 'bktree')
   AND d.deptype = 'e'
+  AND t.typcategory IS DISTINCT FROM 'A'
 ORDER BY 1;
 
 -- Fresh install of the default version.

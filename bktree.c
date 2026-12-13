@@ -292,7 +292,9 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 				{
 					distance = f_hamming(DatumGetInt64(in->prefixDatum),
 										 DatumGetInt64(orderby->sk_argument));
-					out->distances[i][j] = (double) Abs(distance - out->nodeNumbers[i]);
+					node = out->nodeNumbers[i];
+					out->distances[i][j] = (double) (distance > node ? distance - node
+																	: node - distance);
 				}
 			}
 		}
