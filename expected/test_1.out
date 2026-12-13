@@ -1,55 +1,45 @@
--- int8 check
--- SELECT pg_sleep(20);
+-- Small table: the values 0-9 in shuffled order.
 CREATE TABLE test1_tmp_table (a int8);
 \copy test1_tmp_table from 'data/test_data_1.data'
 CREATE INDEX test1_tmp_table_idx ON test1_tmp_table USING spgist ( a bktree_ops );
-SET enable_seqscan=off;
--- These should work (I'm not sure how)
-SELECT count(*) FROM test1_tmp_table WHERE a  = 464571291354841::int8;
- count 
--------
-     0
+VACUUM ANALYZE test1_tmp_table;
+-- Equality uses the index.
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a = 464571291354841::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ index condition |          0 |           0 |        0 | t
 (1 row)
 
-SELECT count(*) FROM test1_tmp_table WHERE a  = 7::int8;
- count 
--------
-     1
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a = 7::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ index condition |          1 |           1 |        1 | t
 (1 row)
 
-EXPLAIN (COSTS OFF) SELECT count(*) FROM test1_tmp_table WHERE a  = 7::int8;
-                             QUERY PLAN                             
---------------------------------------------------------------------
- Aggregate
-   ->  Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-         Index Cond: (a = '7'::bigint)
-(3 rows)
-
--- The opclass provides no operators for <, >, <= and >=,
--- so these run as a full index scan with a filter and must
--- return the same counts as a sequential scan.
-SELECT count(*) FROM test1_tmp_table WHERE a  < 7::int8;
- count 
--------
-     7
+-- The opclass provides no operators for <, >, <= and >=, so these run as
+-- a full index scan with a filter and must match a sequential scan.
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a < 7::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ full index scan |          7 |           7 |        7 | t
 (1 row)
 
-SELECT count(*) FROM test1_tmp_table WHERE a  > 7::int8;
- count 
--------
-     2
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a > 7::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ full index scan |          2 |           2 |        2 | t
 (1 row)
 
-SELECT count(*) FROM test1_tmp_table WHERE a  <= 7::int8;
- count 
--------
-     8
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a <= 7::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ full index scan |          8 |           8 |        8 | t
 (1 row)
 
-SELECT count(*) FROM test1_tmp_table WHERE a  >= 7::int8;
- count 
--------
-     3
+SELECT * FROM bktree_check('SELECT a FROM test1_tmp_table WHERE a >= 7::int8');
+    index_use    | index_rows | bitmap_rows | seq_rows | same 
+-----------------+------------+-------------+----------+------
+ full index scan |          3 |           3 |        3 | t
 (1 row)
 
 -- Search value
@@ -59,88 +49,73 @@ SELECT int64_to_bitstring(5);
  0000000000000000000000000000000000000000000000000000000000000101
 (1 row)
 
--- Now the actual searches.
-SELECT a, a <@ (5, 1), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 1);
+-- The actual searches, through the index, listed in a fixed order.
+SET enable_seqscan = off;
+SELECT a, a <@ (5, 1), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE a <@ (5, 1) ORDER BY a;
  a | ?column? | ?column? |                        int64_to_bitstring                        
 ---+----------+----------+------------------------------------------------------------------
- 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
  1 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000001
- 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
  4 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000100
+ 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
+ 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
 (4 rows)
 
-SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 2);
+SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE a <@ (5, 2) ORDER BY a;
  a | ?column? | ?column? |                        int64_to_bitstring                        
 ---+----------+----------+------------------------------------------------------------------
- 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
- 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
  0 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000000
  1 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000001
- 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
  3 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000011
  4 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000100
+ 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
+ 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
+ 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
  9 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000001001
 (8 rows)
 
-SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 3);
+SELECT a, a <@ (5, 3), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE a <@ (5, 3) ORDER BY a;
  a | ?column? | ?column? |                        int64_to_bitstring                        
 ---+----------+----------+------------------------------------------------------------------
- 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
- 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
- 0 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000000
- 1 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000001
- 2 | f        |        3 | 0000000000000000000000000000000000000000000000000000000000000010
- 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
- 8 | f        |        3 | 0000000000000000000000000000000000000000000000000000000000001000
- 3 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000011
- 4 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000100
- 9 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000001001
-(10 rows)
-
-SELECT a, a <@ (5, 4), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 4);
- a | ?column? | ?column? |                        int64_to_bitstring                        
----+----------+----------+------------------------------------------------------------------
- 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
- 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
  0 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000000
  1 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000001
  2 | t        |        3 | 0000000000000000000000000000000000000000000000000000000000000010
- 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
- 8 | t        |        3 | 0000000000000000000000000000000000000000000000000000000000001000
  3 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000011
  4 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000100
+ 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
+ 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
+ 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
+ 8 | t        |        3 | 0000000000000000000000000000000000000000000000000000000000001000
  9 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000001001
 (10 rows)
 
-EXPLAIN (COSTS OFF)
-SELECT a, a <@ (5, 1), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 1);
-                          QUERY PLAN                          
---------------------------------------------------------------
- Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ '(5,1)'::bktree_area)
-(2 rows)
+SELECT a, a <@ (5, 4), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE a <@ (5, 4) ORDER BY a;
+ a | ?column? | ?column? |                        int64_to_bitstring                        
+---+----------+----------+------------------------------------------------------------------
+ 0 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000000
+ 1 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000001
+ 2 | t        |        3 | 0000000000000000000000000000000000000000000000000000000000000010
+ 3 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000011
+ 4 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000100
+ 5 | t        |        0 | 0000000000000000000000000000000000000000000000000000000000000101
+ 6 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000000110
+ 7 | t        |        1 | 0000000000000000000000000000000000000000000000000000000000000111
+ 8 | t        |        3 | 0000000000000000000000000000000000000000000000000000000000001000
+ 9 | t        |        2 | 0000000000000000000000000000000000000000000000000000000000001001
+(10 rows)
 
-EXPLAIN (COSTS OFF)
-SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 2);
-                          QUERY PLAN                          
---------------------------------------------------------------
- Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ '(5,2)'::bktree_area)
-(2 rows)
-
-EXPLAIN (COSTS OFF)
-SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 3);
-                          QUERY PLAN                          
---------------------------------------------------------------
- Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ '(5,3)'::bktree_area)
-(2 rows)
-
-EXPLAIN (COSTS OFF)
-SELECT a, a <@ (5, 4), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE  a <@ (5, 4);
-                          QUERY PLAN                          
---------------------------------------------------------------
- Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ '(5,4)'::bktree_area)
-(2 rows)
+RESET enable_seqscan;
+-- The same searches without ORDER BY: whatever order the index returns
+-- rows in, the set must match a sequential scan.
+SELECT r, c.*
+FROM generate_series(0, 4) r,
+     bktree_check(format('SELECT a FROM test1_tmp_table WHERE a <@ (5, %s)', r)) c
+ORDER BY r;
+ r |    index_use    | index_rows | bitmap_rows | seq_rows | same 
+---+-----------------+------------+-------------+----------+------
+ 0 | index condition |          1 |           1 |        1 | t
+ 1 | index condition |          4 |           4 |        4 | t
+ 2 | index condition |          8 |           8 |        8 | t
+ 3 | index condition |         10 |          10 |       10 | t
+ 4 | index condition |         10 |          10 |       10 | t
+(5 rows)
 
