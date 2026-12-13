@@ -10,7 +10,7 @@ REGRESS = init utilities test_1 test_2 int8 regressions
 # REGRESS = init int8 int8_2 # not_equal
 
 
-PGFILEDESC = "bktree - Viewpoint Tree GiST Index operator"
+PGFILEDESC = "bktree - BK-tree SP-GiST index for Hamming distance on int8"
 
 
 ifdef USE_PGXS

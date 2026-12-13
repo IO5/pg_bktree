@@ -4,10 +4,6 @@
 #include "access/htup.h"
 #include "executor/executor.h"
 #include "catalog/pg_type.h"
-#include "utils/builtins.h"
-#include "utils/geo_decls.h"
-#include "utils/array.h"
-#include "utils/rel.h"
 
 #include "bk_tree_debug_func.h"
 
@@ -28,33 +24,25 @@ Datum bktree_picksplit(PG_FUNCTION_ARGS);
 Datum bktree_inner_consistent(PG_FUNCTION_ARGS);
 Datum bktree_leaf_consistent(PG_FUNCTION_ARGS);
 Datum bktree_area_match(PG_FUNCTION_ARGS);
+Datum bktree_eq_match(PG_FUNCTION_ARGS);
 
 Datum bktree_get_distance(PG_FUNCTION_ARGS);
 
 
+/* Strategy numbers, as declared in CREATE OPERATOR CLASS bktree_ops. */
+#define BKTREE_AREA_STRATEGY	1	/* int8 <@ bktree_area */
+#define BKTREE_EQUAL_STRATEGY	2	/* int8 = int8 */
+
 #define int_min(a, b) (((a) < (b)) ? (a) : (b))
 #define int_max(a, b) (((a) > (b)) ? (a) : (b))
 
+/* Hamming distance: the number of bits that differ between a and b (0-64). */
 static int64_t
 f_hamming(int64_t a_int, int64_t b_int)
 {
-	/*
-	Compute number of bits that are not common between `a` and `b`.
-	return value is a plain integer
-	*/
-
-	// uint64_t x = (a_int ^ b_int);
-	// __asm__(
-	// 	"popcnt %0 %0  \n\t"// +r means input/output, r means intput
-	// 	: "+r" (x) );
-
-	// return x;
 	uint64_t x = (a_int ^ b_int);
-	uint64_t ret = __builtin_popcountll (x);
 
-	// fprintf_to_ereport("f_hamming(%ld <-> %ld): %ld", a_int, b_int, ret);
-	return ret;
-
+	return __builtin_popcountll(x);
 }
 
 /*
@@ -86,7 +74,12 @@ bktree_config(PG_FUNCTION_ARGS)
 	spgConfigOut *cfg = (spgConfigOut *) PG_GETARG_POINTER(1);
 
 	cfg->prefixType    = INT8OID;
-	cfg->labelType     = INT8OID;	/* we don't need node labels */
+	/*
+	 * Node labels are not used: picksplit leaves them NULL and child nodes
+	 * are addressed by position (node N holds distance N). The label type
+	 * is left as it always was so existing indexes keep the same layout.
+	 */
+	cfg->labelType     = INT8OID;
 	cfg->canReturnData = true;
 	cfg->longValuesOK  = false;
 	PG_RETURN_VOID();
@@ -131,8 +124,8 @@ bktree_picksplit(PG_FUNCTION_ARGS)
 	int i;
 
 	// Since the concept of "best" isn't really a thing with BK-trees,
-	// we just pick one of the input nodes at random to assign as the node
-	// hash, against which to sort the child items.
+	// we just pick the middle input tuple as the node hash, against which
+	// the child items are sorted by distance.
 	//
 	// TODO: Rewrite this to chose the input datum
 	//       that produces the most child-node branches.
@@ -147,13 +140,12 @@ bktree_picksplit(PG_FUNCTION_ARGS)
 
 	out->mapTuplesToNodes = palloc(sizeof(int)   * in->nTuples);
 	out->leafTupleDatums  = palloc(sizeof(Datum) * in->nTuples);
-	// out->nodeLabels       = palloc(sizeof(Datum) * in->nTuples);
 	out->nodeLabels       = NULL;
 
 	// Allow edit distances of 0 - 64 inclusive
 	// since SP-GiST cannot store items on inner tuples, we
 	// have to allow an edit-distance of zero for the pointer
-	// to the leaf node containing the hash the innter-tuple is
+	// to the leaf node containing the hash the inner tuple is
 	// labeled with.
 	out->nNodes = 65;
 
@@ -220,7 +212,7 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	{
 		switch (in->scankeys[i].sk_strategy)
 		{
-			case RTLeftStrategyNumber:
+			case BKTREE_AREA_STRATEGY:
 				// The argument is a instance of bktree_area
 				if (!get_area(DatumGetHeapTupleHeader(in->scankeys[i].sk_argument),
 							  &queryTargetValue, &queryDistance))
@@ -251,7 +243,7 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 				maxDistance = int_min(maxDistance, distance + queryDistance);
 				break;
 
-			case RTOverLeftStrategyNumber:
+			case BKTREE_EQUAL_STRATEGY:
 				// Equality: only the child at exactly the prefix->value distance.
 				fprintf_to_ereport("bktree_inner_consistent RTEqualStrategyNumber");
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), DatumGetInt64(in->scankeys[i].sk_argument));
@@ -281,9 +273,6 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 {
 	spgLeafConsistentIn *in = (spgLeafConsistentIn *) PG_GETARG_POINTER(0);
 	spgLeafConsistentOut *out = (spgLeafConsistentOut *) PG_GETARG_POINTER(1);
-	// HeapTupleHeader query = DatumGetHeapTupleHeader(in->query);
-
-
 	int64_t distance;
 	bool		res;
 	int			i;
@@ -299,7 +288,7 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 	{
 		switch (in->scankeys[i].sk_strategy)
 		{
-			case RTLeftStrategyNumber:
+			case BKTREE_AREA_STRATEGY:
 				// For the contained parameter, we check if the distance between the target and the current
 				// value is within the scope dictated by the filtering parameter
 				{
@@ -324,7 +313,7 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 				}
 				break;
 
-			case RTOverLeftStrategyNumber:
+			case BKTREE_EQUAL_STRATEGY:
 				// For the equal operator, the two parameters are both int8,
 				// so we just get the distance, and check if it's zero
 
@@ -366,6 +355,11 @@ bktree_area_match(PG_FUNCTION_ARGS)
 		PG_RETURN_BOOL(false);
 }
 
+/*
+ * Not used by the operator class: CREATE OPERATOR CLASS resolved "=" to the
+ * built-in int8eq, which does the same. Kept because the 1.0 install script
+ * still declares the SQL function and operator that reference it.
+ */
 Datum
 bktree_eq_match(PG_FUNCTION_ARGS)
 {

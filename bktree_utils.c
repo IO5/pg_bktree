@@ -1,21 +1,7 @@
 #include "postgres.h"
 
-#include "access/spgist.h"
-#include "access/htup.h"
-#include "executor/executor.h"
-#include "catalog/pg_type.h"
-#include "utils/builtins.h"
-#include "utils/geo_decls.h"
-#include "utils/array.h"
-#include "utils/rel.h"
-
-#include "bk_tree_debug_func.h"
-
-typedef struct
-{
-	int index;
-	double distance;
-} PicksplitDistanceItem;
+#include "fmgr.h"
+#include "lib/stringinfo.h"
 
 
 PG_FUNCTION_INFO_V1(int64_to_bitstring);
