@@ -57,6 +57,27 @@ f_hamming(int64_t a_int, int64_t b_int)
 
 }
 
+/*
+ * Read the center and radius of a bktree_area. Returns false if either
+ * field is NULL; the area then matches nothing (the <@ operator returns
+ * NULL, as any comparison with NULL does).
+ */
+static bool
+get_area(HeapTupleHeader area, int64_t *center, int64_t *radius)
+{
+	bool	centerIsNull;
+	bool	radiusIsNull;
+	Datum	centerDatum = GetAttributeByNum(area, 1, &centerIsNull);
+	Datum	radiusDatum = GetAttributeByNum(area, 2, &radiusIsNull);
+
+	if (centerIsNull || radiusIsNull)
+		return false;
+
+	*center = DatumGetInt64(centerDatum);
+	*radius = DatumGetInt64(radiusDatum);
+	return true;
+}
+
 
 Datum
 bktree_config(PG_FUNCTION_ARGS)
@@ -161,7 +182,6 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	int64_t queryTargetValue;
 	int64_t queryDistance;
 	int64_t distance;
-	bool isNull;
 	int		i;
 	int		node;
 
@@ -198,14 +218,18 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 
 	for (i = 0; i < in->nkeys && minDistance <= maxDistance; i++)
 	{
-		HeapTupleHeader query;
 		switch (in->scankeys[i].sk_strategy)
 		{
 			case RTLeftStrategyNumber:
 				// The argument is a instance of bktree_area
-				query = DatumGetHeapTupleHeader(in->scankeys[i].sk_argument);
-				queryTargetValue = DatumGetInt64(GetAttributeByNum(query, 1, &isNull));
-				queryDistance = DatumGetInt64(GetAttributeByNum(query, 2, &isNull));
+				if (!get_area(DatumGetHeapTupleHeader(in->scankeys[i].sk_argument),
+							  &queryTargetValue, &queryDistance))
+				{
+					// NULL center or radius: nothing can match.
+					minDistance = 1;
+					maxDistance = 0;
+					break;
+				}
 
 				// Clamp the radius so the arithmetic below cannot overflow:
 				// any negative radius matches nothing, and any radius >= 64
@@ -273,9 +297,6 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 
 	for (i = 0; i < in->nkeys; i++)
 	{
-		// The argument is a instance of bktree_area
-		HeapTupleHeader query;
-
 		switch (in->scankeys[i].sk_strategy)
 		{
 			case RTLeftStrategyNumber:
@@ -285,12 +306,14 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 
 					int64_t queryHash;
 					int64_t queryDistance;
-					bool isNull;
 
-
-					query = DatumGetHeapTupleHeader(in->scankeys[i].sk_argument);
-					queryHash = DatumGetInt64(GetAttributeByNum(query, 1, &isNull));
-					queryDistance = DatumGetInt64(GetAttributeByNum(query, 2, &isNull));
+					// The argument is a instance of bktree_area
+					if (!get_area(DatumGetHeapTupleHeader(in->scankeys[i].sk_argument),
+								  &queryHash, &queryDistance))
+					{
+						res = false;
+						break;
+					}
 
 					distance = f_hamming(DatumGetInt64(in->leafDatum), queryHash);
 
@@ -326,17 +349,16 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 Datum
 bktree_area_match(PG_FUNCTION_ARGS)
 {
-	Datum value = PG_GETARG_DATUM(0);
+	int64_t value = PG_GETARG_INT64(0);
 	HeapTupleHeader query = PG_GETARG_HEAPTUPLEHEADER(1);
-	Datum queryDatum;
+	int64_t queryHash;
 	int64_t queryDistance;
 	int64_t distance;
-	bool isNull;
 
-	queryDatum = GetAttributeByNum(query, 1, &isNull);
-	queryDistance = DatumGetInt64(GetAttributeByNum(query, 2, &isNull));
+	if (!get_area(query, &queryHash, &queryDistance))
+		PG_RETURN_NULL();
 
-	distance = f_hamming(DatumGetInt64(value), DatumGetInt64(queryDatum));
+	distance = f_hamming(value, queryHash);
 
 	if (distance <= queryDistance)
 		PG_RETURN_BOOL(true);

@@ -116,3 +116,28 @@ RESET enable_indexonlyscan;
 RESET enable_bitmapscan;
 SELECT r, i.n AS index_count, s.n AS seq_count
 FROM reg_radius_idx i JOIN reg_radius_seq s USING (r) ORDER BY r;
+
+--
+-- Bug 4: NULL fields in bktree_area were read as 0, so 0 <@ (NULL, 0)
+-- was true. A NULL center or radius now yields NULL (no match), the
+-- same as any other comparison with NULL.
+--
+SELECT 0::int8 <@ (NULL, 0)::bktree_area AS null_center,
+       0::int8 <@ (0, NULL)::bktree_area AS null_radius,
+       0::int8 <@ (NULL, NULL)::bktree_area AS both_null,
+       0::int8 <@ NULL::bktree_area AS null_area,
+       0::int8 <@ (0, 0)::bktree_area AS not_null;
+SET enable_seqscan = off;
+SET enable_bitmapscan = off;
+SELECT count(*) FROM reg_hashes WHERE a <@ (NULL, 64);
+SELECT count(*) FROM reg_hashes WHERE a <@ (777, NULL);
+SELECT count(*) FROM reg_hashes WHERE a <@ (777, 0) AND a <@ (NULL, 64);
+RESET enable_seqscan;
+SET enable_indexscan = off;
+SET enable_indexonlyscan = off;
+SELECT count(*) FROM reg_hashes WHERE a <@ (NULL, 64);
+SELECT count(*) FROM reg_hashes WHERE a <@ (777, NULL);
+SELECT count(*) FROM reg_hashes WHERE a <@ (777, 0) AND a <@ (NULL, 64);
+RESET enable_indexscan;
+RESET enable_indexonlyscan;
+RESET enable_bitmapscan;
