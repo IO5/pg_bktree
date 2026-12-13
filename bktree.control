@@ -1,5 +1,5 @@
 # bktree extension
 comment = 'BK-tree implementation'
-default_version = '1.0'
+default_version = '1.1'
 module_pathname = '$libdir/bktree'
 relocatable = true

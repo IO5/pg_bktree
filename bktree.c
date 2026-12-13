@@ -357,8 +357,9 @@ bktree_area_match(PG_FUNCTION_ARGS)
 
 /*
  * Not used by the operator class: CREATE OPERATOR CLASS resolved "=" to the
- * built-in int8eq, which does the same. Kept because the 1.0 install script
- * still declares the SQL function and operator that reference it.
+ * built-in int8eq, which does the same. The 1.0 -> 1.1 update drops the SQL
+ * function and operator, but the symbol must stay: every install (including
+ * a fresh CREATE EXTENSION) runs the 1.0 script, which creates them first.
  */
 Datum
 bktree_eq_match(PG_FUNCTION_ARGS)

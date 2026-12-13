@@ -1,4 +1,29 @@
+-- Objects belonging to the extension, and parallel safety of functions.
+CREATE VIEW bktree_objects AS
+SELECT pg_describe_object(d.classid, d.objid, 0) AS object,
+       p.proparallel AS parallel
+FROM pg_depend d
+LEFT JOIN pg_proc p ON d.classid = 'pg_proc'::regclass AND p.oid = d.objid
+WHERE d.refclassid = 'pg_extension'::regclass
+  AND d.refobjid = (SELECT oid FROM pg_extension WHERE extname = 'bktree')
+  AND d.deptype = 'e'
+ORDER BY 1;
+
+-- Fresh install of the default version.
 CREATE EXTENSION bktree;
+SELECT extversion FROM pg_extension WHERE extname = 'bktree';
+CREATE TEMP TABLE fresh_objects AS SELECT * FROM bktree_objects;
+DROP EXTENSION bktree;
+
+-- Install 1.0, then update: must end up with the same objects.
+CREATE EXTENSION bktree VERSION '1.0';
+SELECT * FROM bktree_objects;
+ALTER EXTENSION bktree UPDATE;
+SELECT extversion FROM pg_extension WHERE extname = 'bktree';
+SELECT * FROM bktree_objects;
+SELECT count(*) AS differences
+FROM ((TABLE fresh_objects EXCEPT TABLE bktree_objects)
+      UNION ALL (TABLE bktree_objects EXCEPT TABLE fresh_objects)) d;
 
 -- Check whether any of our opclasses fail amvalidate
 SELECT amname, opcname
