@@ -91,3 +91,28 @@ RESET enable_bitmapscan;
 SELECT count(*) AS probes,
        count(*) FILTER (WHERE i.n_area <> s.n_area OR i.n_eq <> s.n_eq) AS mismatches
 FROM reg_multi_idx i JOIN reg_multi_seq s USING (id, r1, r2);
+
+--
+-- Bug 3: distance + radius overflowed int64 for huge radii, so the
+-- index skipped most of the tree (radius 9223372036854775807 returned a
+-- fraction of the rows). Index and sequential scan must agree.
+--
+CREATE TEMP TABLE reg_radii (r int8);
+INSERT INTO reg_radii VALUES (-1), (0), (64), (65),
+  (9223372036854775806), (9223372036854775807), (-9223372036854775808);
+SET enable_seqscan = off;
+SET enable_bitmapscan = off;
+CREATE TEMP TABLE reg_radius_idx AS
+SELECT r, (SELECT count(*) FROM reg_hashes
+           WHERE a <@ row(12345, r)::bktree_area) AS n FROM reg_radii;
+RESET enable_seqscan;
+SET enable_indexscan = off;
+SET enable_indexonlyscan = off;
+CREATE TEMP TABLE reg_radius_seq AS
+SELECT r, (SELECT count(*) FROM reg_hashes
+           WHERE a <@ row(12345, r)::bktree_area) AS n FROM reg_radii;
+RESET enable_indexscan;
+RESET enable_indexonlyscan;
+RESET enable_bitmapscan;
+SELECT r, i.n AS index_count, s.n AS seq_count
+FROM reg_radius_idx i JOIN reg_radius_seq s USING (r) ORDER BY r;

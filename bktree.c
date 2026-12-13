@@ -207,6 +207,11 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 				queryTargetValue = DatumGetInt64(GetAttributeByNum(query, 1, &isNull));
 				queryDistance = DatumGetInt64(GetAttributeByNum(query, 2, &isNull));
 
+				// Clamp the radius so the arithmetic below cannot overflow:
+				// any negative radius matches nothing, and any radius >= 64
+				// matches everything.
+				queryDistance = int_max(int_min(queryDistance, 64), -1);
+
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), queryTargetValue);
 
 				fprintf_to_ereport("RTLeftStrategyNumber search for %ld with distance of %ld", queryTargetValue, queryDistance);
