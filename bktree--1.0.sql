@@ -7,11 +7,11 @@ CREATE TYPE bktree_area AS
 	distance int8
 );
 
-CREATE OR REPLACE FUNCTION bktree_area_match(int8, bktree_area) RETURNS boolean AS
+CREATE FUNCTION bktree_area_match(int8, bktree_area) RETURNS boolean AS
 'MODULE_PATHNAME','bktree_area_match'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bktree_eq_match(int8, int8) RETURNS boolean AS
+CREATE FUNCTION bktree_eq_match(int8, int8) RETURNS boolean AS
 'MODULE_PATHNAME','bktree_eq_match'
 LANGUAGE C IMMUTABLE STRICT;
 
@@ -30,23 +30,23 @@ CREATE OPERATOR = (
 	RESTRICT = contsel,
 	JOIN = contjoinsel);
 
-CREATE OR REPLACE FUNCTION bktree_config(internal, internal) RETURNS void AS
+CREATE FUNCTION bktree_config(internal, internal) RETURNS void AS
 'MODULE_PATHNAME','bktree_config'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bktree_choose(internal, internal) RETURNS void AS
+CREATE FUNCTION bktree_choose(internal, internal) RETURNS void AS
 'MODULE_PATHNAME','bktree_choose'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bktree_inner_consistent(internal, internal) RETURNS void AS
+CREATE FUNCTION bktree_inner_consistent(internal, internal) RETURNS void AS
 'MODULE_PATHNAME','bktree_inner_consistent'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bktree_leaf_consistent(internal, internal) RETURNS boolean AS
+CREATE FUNCTION bktree_leaf_consistent(internal, internal) RETURNS boolean AS
 'MODULE_PATHNAME','bktree_leaf_consistent'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bktree_picksplit(internal, internal) RETURNS void AS
+CREATE FUNCTION bktree_picksplit(internal, internal) RETURNS void AS
 'MODULE_PATHNAME','bktree_picksplit'
 LANGUAGE C IMMUTABLE STRICT;
 
@@ -63,18 +63,18 @@ CREATE OPERATOR CLASS bktree_ops
 -- Utility functions
 
 
-CREATE OR REPLACE FUNCTION int64_to_bitstring(int8) RETURNS cstring AS
+CREATE FUNCTION int64_to_bitstring(int8) RETURNS cstring AS
 'MODULE_PATHNAME','int64_to_bitstring'
 LANGUAGE C IMMUTABLE STRICT;
 
-CREATE OR REPLACE FUNCTION bitstring_to_int64(cstring) RETURNS int8 AS
+CREATE FUNCTION bitstring_to_int64(cstring) RETURNS int8 AS
 'MODULE_PATHNAME','bitstring_to_int64'
 LANGUAGE C IMMUTABLE STRICT;
 
 
 -- Convenience operator for accessing the distance mechanism.
 
-CREATE OR REPLACE FUNCTION bktree_get_distance(int8, int8) RETURNS int8 AS
+CREATE FUNCTION bktree_get_distance(int8, int8) RETURNS int8 AS
 'MODULE_PATHNAME','bktree_get_distance'
 LANGUAGE C IMMUTABLE STRICT;
 
