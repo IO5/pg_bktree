@@ -41,10 +41,10 @@ SELECT a, a <-> 464571291354841 FROM int8tmp_2 WHERE a <@ (464571291354841, 4);
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <-> 464571291354841 FROM int8tmp_2 WHERE a <@ (464571291354841, 4);
-                          QUERY PLAN                          
---------------------------------------------------------------
+                     QUERY PLAN                      
+-----------------------------------------------------
  Seq Scan on int8tmp_2
-   Filter: (a <@ ROW('464571291354841'::bigint, '4'::bigint))
+   Filter: (a <@ '(464571291354841,4)'::bktree_area)
 (2 rows)
 
 \copy int8tmp_2 from 'data/incr.data'
@@ -77,23 +77,27 @@ SELECT count(*) FROM int8tmp_2 WHERE a >  464571291354841::int8;
 (1 row)
 
 SELECT count(*) FROM int8tmp_2 WHERE a  = 464571291354841::int8;
-ERROR:  unrecognized strategy number: 2
+ count 
+-------
+     1
+(1 row)
+
 EXPLAIN (COSTS OFF)
 SELECT a, a <-> 464571291354841, a <@ (464571291354841, 4), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (464571291354841, 4);
-                            QUERY PLAN                            
-------------------------------------------------------------------
+                       QUERY PLAN                        
+---------------------------------------------------------
  Index Only Scan using int8idx_2 on int8tmp_2
-   Index Cond: (a <@ ROW('464571291354841'::bigint, '4'::bigint))
+   Index Cond: (a <@ '(464571291354841,4)'::bktree_area)
 (2 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <-> 464571291354841, a <@ (464571291354841, 4), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (464571291354841, 4) ORDER BY a <-> 464571291354841 ASC;
-                               QUERY PLAN                               
-------------------------------------------------------------------------
+                          QUERY PLAN                           
+---------------------------------------------------------------
  Sort
    Sort Key: ((a <-> '464571291354841'::bigint))
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('464571291354841'::bigint, '4'::bigint))
+         Index Cond: (a <@ '(464571291354841,4)'::bktree_area)
 (4 rows)
 
 SELECT a, a <->  10, a <@ ( 10, 4), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ ( 10, 4) ORDER BY a <->  10 ASC, a ASC;
@@ -1079,61 +1083,61 @@ SELECT a, a <->   2, a <@ (  2, 2), int64_to_bitstring(a) FROM int8tmp_2 WHERE a
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <->  10, a <@ ( 10, 1), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ ( 10, 1) ORDER BY a <->  10 ASC, a ASC;
-                        QUERY PLAN                         
------------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '10'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('10'::bigint, '1'::bigint))
+         Index Cond: (a <@ '(10,1)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <-> 100, a <@ (100, 1), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (100, 1) ORDER BY a <-> 100 ASC, a ASC;
-                         QUERY PLAN                         
-------------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '100'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('100'::bigint, '1'::bigint))
+         Index Cond: (a <@ '(100,1)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <->   2, a <@ (  2, 1), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (  2, 1) ORDER BY a <->   2 ASC, a ASC;
-                        QUERY PLAN                        
-----------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '2'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('2'::bigint, '1'::bigint))
+         Index Cond: (a <@ '(2,1)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <->  10, a <@ ( 10, 2), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ ( 10, 2) ORDER BY a <->  10 ASC, a ASC;
-                        QUERY PLAN                         
------------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '10'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('10'::bigint, '2'::bigint))
+         Index Cond: (a <@ '(10,2)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <-> 100, a <@ (100, 2), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (100, 2) ORDER BY a <-> 100 ASC, a ASC;
-                         QUERY PLAN                         
-------------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '100'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('100'::bigint, '2'::bigint))
+         Index Cond: (a <@ '(100,2)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
 SELECT a, a <->   2, a <@ (  2, 2), int64_to_bitstring(a) FROM int8tmp_2 WHERE a <@ (  2, 2) ORDER BY a <->   2 ASC, a ASC;
-                        QUERY PLAN                        
-----------------------------------------------------------
+                     QUERY PLAN                     
+----------------------------------------------------
  Sort
    Sort Key: ((a <-> '2'::bigint)), a
    ->  Index Only Scan using int8idx_2 on int8tmp_2
-         Index Cond: (a <@ ROW('2'::bigint, '2'::bigint))
+         Index Cond: (a <@ '(2,2)'::bktree_area)
 (4 rows)
 

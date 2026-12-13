@@ -14,9 +14,17 @@ CREATE INDEX test2_tmp_table_idx ON test2_tmp_table USING spgist ( a bktree_ops 
 SET enable_seqscan=off;
 -- These should work
 SELECT count(*) FROM test2_tmp_table WHERE a  = 464571291354841::int8;
-ERROR:  unrecognized strategy number: 2
+ count 
+-------
+     0
+(1 row)
+
 SELECT count(*) FROM test2_tmp_table WHERE a  = 7::int8;
-ERROR:  unrecognized strategy number: 2
+ count 
+-------
+     1
+(1 row)
+
 EXPLAIN (COSTS OFF) SELECT count(*) FROM test2_tmp_table WHERE a  = 7::int8;
                       QUERY PLAN                      
 ------------------------------------------------------
@@ -741,7 +749,7 @@ SELECT a, a <@ (5, 1), a <-> 5, int64_to_bitstring(a) FROM test2_tmp_table WHERE
  Sort
    Sort Key: a
    ->  Index Only Scan using test2_tmp_table_idx on test2_tmp_table
-         Index Cond: (a <@ ROW('5'::bigint, '1'::bigint))
+         Index Cond: (a <@ '(5,1)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
@@ -751,7 +759,7 @@ SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test2_tmp_table WHERE
  Sort
    Sort Key: a
    ->  Index Only Scan using test2_tmp_table_idx on test2_tmp_table
-         Index Cond: (a <@ ROW('5'::bigint, '2'::bigint))
+         Index Cond: (a <@ '(5,2)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
@@ -761,7 +769,7 @@ SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test2_tmp_table WHERE
  Sort
    Sort Key: a
    ->  Index Only Scan using test2_tmp_table_idx on test2_tmp_table
-         Index Cond: (a <@ ROW('5'::bigint, '3'::bigint))
+         Index Cond: (a <@ '(5,3)'::bktree_area)
 (4 rows)
 
 EXPLAIN (COSTS OFF)
@@ -771,6 +779,6 @@ SELECT a, a <@ (5, 4), a <-> 5, int64_to_bitstring(a) FROM test2_tmp_table WHERE
  Sort
    Sort Key: a
    ->  Index Only Scan using test2_tmp_table_idx on test2_tmp_table
-         Index Cond: (a <@ ROW('5'::bigint, '4'::bigint))
+         Index Cond: (a <@ '(5,4)'::bktree_area)
 (4 rows)
 

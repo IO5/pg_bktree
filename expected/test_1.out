@@ -119,7 +119,7 @@ SELECT a, a <@ (5, 1), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE
                           QUERY PLAN                          
 --------------------------------------------------------------
  Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ ROW('5'::bigint, '1'::bigint))
+   Index Cond: (a <@ '(5,1)'::bktree_area)
 (2 rows)
 
 EXPLAIN (COSTS OFF)
@@ -127,7 +127,7 @@ SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE
                           QUERY PLAN                          
 --------------------------------------------------------------
  Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ ROW('5'::bigint, '2'::bigint))
+   Index Cond: (a <@ '(5,2)'::bktree_area)
 (2 rows)
 
 EXPLAIN (COSTS OFF)
@@ -135,7 +135,7 @@ SELECT a, a <@ (5, 2), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE
                           QUERY PLAN                          
 --------------------------------------------------------------
  Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ ROW('5'::bigint, '3'::bigint))
+   Index Cond: (a <@ '(5,3)'::bktree_area)
 (2 rows)
 
 EXPLAIN (COSTS OFF)
@@ -143,6 +143,6 @@ SELECT a, a <@ (5, 4), a <-> 5, int64_to_bitstring(a) FROM test1_tmp_table WHERE
                           QUERY PLAN                          
 --------------------------------------------------------------
  Index Only Scan using test1_tmp_table_idx on test1_tmp_table
-   Index Cond: (a <@ ROW('5'::bigint, '4'::bigint))
+   Index Cond: (a <@ '(5,4)'::bktree_area)
 (2 rows)
 
