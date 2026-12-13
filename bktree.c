@@ -32,6 +32,7 @@ Datum bktree_get_distance(PG_FUNCTION_ARGS);
 /* Strategy numbers, as declared in CREATE OPERATOR CLASS bktree_ops. */
 #define BKTREE_AREA_STRATEGY	1	/* int8 <@ bktree_area */
 #define BKTREE_EQUAL_STRATEGY	2	/* int8 = int8 */
+#define BKTREE_DISTANCE_STRATEGY	3	/* ORDER BY int8 <-> int8 (since 1.1) */
 
 #define int_min(a, b) (((a) < (b)) ? (a) : (b))
 #define int_max(a, b) (((a) > (b)) ? (a) : (b))
@@ -174,6 +175,7 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	int64_t queryDistance;
 	int64_t distance;
 	int		i;
+	int		j;
 	int		node;
 
 	/*
@@ -198,16 +200,16 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	{
 		fprintf_to_ereport("in->allTheSame is true or no scan keys");
 		/* Report that all nodes should be visited */
-		out->nNodes = in->nNodes;
-		for (i = 0; i < in->nNodes; i++)
-			out->nodeNumbers[i] = i;
-		PG_RETURN_VOID();
+		minDistance = 0;
+		maxDistance = in->nNodes - 1;
+	}
+	else
+	{
+		Assert(in->hasPrefix);
+		Assert(in->nNodes == 65);
 	}
 
-	Assert(in->hasPrefix);
-	Assert(in->nNodes == 65);
-
-	for (i = 0; i < in->nkeys && minDistance <= maxDistance; i++)
+	for (i = 0; i < in->nkeys && !in->allTheSame && minDistance <= maxDistance; i++)
 	{
 		switch (in->scankeys[i].sk_strategy)
 		{
@@ -263,6 +265,39 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 		out->nodeNumbers[out->nNodes] = node;
 		out->nNodes++;
 	}
+
+	/*
+	 * ORDER BY a <-> query: give each visited child a lower bound on the
+	 * distance from the query to any value below it, so the scan can visit
+	 * children nearest-first. Child N holds values at distance N from the
+	 * prefix, so by the triangle inequality their distance to the query is
+	 * at least |hamming(prefix, query) - N|. The children of an allTheSame
+	 * tuple are not grouped by distance, so their bound is 0.
+	 */
+	if (in->norderbys > 0)
+	{
+		out->distances = (double **) palloc(sizeof(double *) * out->nNodes);
+
+		for (i = 0; i < out->nNodes; i++)
+		{
+			out->distances[i] = (double *) palloc(sizeof(double) * in->norderbys);
+
+			for (j = 0; j < in->norderbys; j++)
+			{
+				ScanKey		orderby = &in->orderbys[j];
+
+				if (in->allTheSame || (orderby->sk_flags & SK_ISNULL))
+					out->distances[i][j] = 0.0;
+				else
+				{
+					distance = f_hamming(DatumGetInt64(in->prefixDatum),
+										 DatumGetInt64(orderby->sk_argument));
+					out->distances[i][j] = (double) Abs(distance - out->nodeNumbers[i]);
+				}
+			}
+		}
+	}
+
 	PG_RETURN_VOID();
 }
 
@@ -332,6 +367,25 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 			break;
 		}
 	}
+
+	/* ORDER BY a <-> query: report the exact distance. */
+	if (res && in->norderbys > 0)
+	{
+		out->recheckDistances = false;
+		out->distances = (double *) palloc(sizeof(double) * in->norderbys);
+
+		for (i = 0; i < in->norderbys; i++)
+		{
+			ScanKey		orderby = &in->orderbys[i];
+
+			if (orderby->sk_flags & SK_ISNULL)
+				out->distances[i] = 0.0;
+			else
+				out->distances[i] = (double) f_hamming(DatumGetInt64(in->leafDatum),
+													   DatumGetInt64(orderby->sk_argument));
+		}
+	}
+
 	PG_RETURN_BOOL(res);
 }
 

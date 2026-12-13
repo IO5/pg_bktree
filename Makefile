@@ -6,7 +6,7 @@ OBJS = bktree.o bktree_utils.o
 EXTENSION = bktree
 DATA = bktree--1.0.sql bktree--1.0--1.1.sql
 
-REGRESS = init utilities test_1 test_2 int8 regressions
+REGRESS = init utilities test_1 test_2 int8 regressions knn
 # REGRESS = init int8 int8_2 # not_equal
 
 

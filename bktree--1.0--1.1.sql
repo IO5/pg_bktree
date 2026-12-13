@@ -22,3 +22,8 @@ ALTER FUNCTION bktree_area_match(int8, bktree_area) PARALLEL SAFE;
 ALTER FUNCTION bktree_get_distance(int8, int8) PARALLEL SAFE;
 ALTER FUNCTION int64_to_bitstring(int8) PARALLEL SAFE;
 ALTER FUNCTION bitstring_to_int64(cstring) PARALLEL SAFE;
+
+-- Nearest-neighbour search: let the index return rows ordered by
+-- distance, so ORDER BY a <-> x LIMIT k reads only as much as it needs.
+ALTER OPERATOR FAMILY bktree_ops USING spgist ADD
+    OPERATOR 3 <-> (int8, int8) FOR ORDER BY pg_catalog.integer_ops;
