@@ -175,9 +175,14 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	out->nNodes = 0;
 
 
-	if (in->allTheSame)
+	/*
+	 * Visit every child if the inner tuple is allTheSame (its prefix says
+	 * nothing about the children), or if there are no scan keys (full index
+	 * scan, e.g. for IS NOT NULL or an index-only scan with a filter).
+	 */
+	if (in->allTheSame || in->nkeys == 0)
 	{
-		fprintf_to_ereport("in->allTheSame is true");
+		fprintf_to_ereport("in->allTheSame is true or no scan keys");
 		/* Report that all nodes should be visited */
 		out->nNodes = in->nNodes;
 		for (i = 0; i < in->nNodes; i++)
@@ -257,7 +262,8 @@ bktree_leaf_consistent(PG_FUNCTION_ARGS)
 	bool		res;
 	int			i;
 
-	res = false;
+	/* With no scan keys (full index scan) every leaf matches. */
+	res = true;
 	out->recheck = false;
 	out->leafValue = in->leafDatum;
 

@@ -35,33 +35,31 @@ EXPLAIN (COSTS OFF) SELECT count(*) FROM test2_tmp_table WHERE a  = 7::int8;
                Index Cond: (a = '7'::bigint)
 (5 rows)
 
--- These should fail, since we don't provide operators
--- for the relevant conditionals (<, >, <=, >=)
--- Apparently the SP-GiST system just coerces the
--- result to an empty set if it doesn't know how
--- to apply the operator
+-- The opclass provides no operators for <, >, <= and >=,
+-- so these run as a full index scan with a filter and must
+-- return the same counts as a sequential scan.
 SELECT count(*) FROM test2_tmp_table WHERE a  < 7::int8;
  count 
 -------
-     0
+     7
 (1 row)
 
 SELECT count(*) FROM test2_tmp_table WHERE a  > 7::int8;
  count 
 -------
-     0
+   504
 (1 row)
 
 SELECT count(*) FROM test2_tmp_table WHERE a  <= 7::int8;
  count 
 -------
-     0
+     8
 (1 row)
 
 SELECT count(*) FROM test2_tmp_table WHERE a  >= 7::int8;
  count 
 -------
-     0
+   505
 (1 row)
 
 -- Now the actual searches.
