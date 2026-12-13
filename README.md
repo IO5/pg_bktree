@@ -3,7 +3,7 @@ pg_bktree hamming
 
 Extension Was Fixed To Build With Postgresql 15
 
-HOT TO BUILD
+HOW TO BUILD
 
 ``` bash
 apt-get update
@@ -16,7 +16,43 @@ apt-get purge
 apt-get clean
 ```
 
+With several PostgreSQL versions installed, pick one explicitly, e.g.
+`make USE_PGXS=1 PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config`.
+Run the tests against a running server with `make USE_PGXS=1 installcheck`.
+
 psql -c "CREATE EXTENSION bktree" -d your_database
+
+USAGE
+
+``` sql
+CREATE INDEX images_hash_idx ON images USING spgist (hash bktree_ops);
+
+-- Hashes within Hamming distance 4 of a given hash
+SELECT * FROM images WHERE hash <@ (-1082248198841010942, 4);
+
+-- The 20 nearest hashes (version 1.1+); the index returns them in order
+SELECT * FROM images ORDER BY hash <-> -1082248198841010942 LIMIT 20;
+
+-- Both: the 20 nearest, but none further away than 10
+SELECT * FROM images
+WHERE hash <@ (-1082248198841010942, 10)
+ORDER BY hash <-> -1082248198841010942 LIMIT 20;
+```
+
+The indexed column must be on the left of `<@` and `<->` for the index to
+be used. `hash <@ (x, r)` with a NULL center or radius matches nothing.
+
+UPGRADING
+
+After installing a new build, update the extension in each database that
+uses it. Indexes do not need to be rebuilt.
+
+``` sql
+ALTER EXTENSION bktree UPDATE;
+```
+
+Version 1.1 adds nearest-neighbour ordering (`ORDER BY hash <-> x`), marks
+the functions parallel safe, and drops an unused `=` operator.
 
 This repository contains two SP-GiST index extensions.
 
