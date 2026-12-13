@@ -163,17 +163,20 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 	int64_t distance;
 	bool isNull;
 	int		i;
+	int		node;
 
-	int minDistance;
-	int maxDistance;
+	/*
+	 * Range of child nodes (= distances from this node's prefix) that can
+	 * hold matches. Every scan key narrows it: a value must satisfy all
+	 * keys, so the children to visit are the intersection over all keys.
+	 */
+	int64_t minDistance = 0;
+	int64_t maxDistance = 64;
 
 	fprintf_to_ereport("bktree_inner_consistent");
 
 	out->nodeNumbers = (int *) palloc(sizeof(int) * in->nNodes);
-
-	// I don't know if this is zeroed automatically
 	out->nNodes = 0;
-
 
 	/*
 	 * Visit every child if the inner tuple is allTheSame (its prefix says
@@ -190,7 +193,10 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 		PG_RETURN_VOID();
 	}
 
-	for (i = 0; i < in->nkeys; i++)
+	Assert(in->hasPrefix);
+	Assert(in->nNodes == 65);
+
+	for (i = 0; i < in->nkeys && minDistance <= maxDistance; i++)
 	{
 		HeapTupleHeader query;
 		switch (in->scankeys[i].sk_strategy)
@@ -201,50 +207,41 @@ bktree_inner_consistent(PG_FUNCTION_ARGS)
 				queryTargetValue = DatumGetInt64(GetAttributeByNum(query, 1, &isNull));
 				queryDistance = DatumGetInt64(GetAttributeByNum(query, 2, &isNull));
 
-
-				Assert(in->hasPrefix);
-
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), queryTargetValue);
 
 				fprintf_to_ereport("RTLeftStrategyNumber search for %ld with distance of %ld", queryTargetValue, queryDistance);
-				fprintf_to_ereport("Nodes: current %016x, target %016x, distance %d", DatumGetInt64(in->prefixDatum), queryTargetValue, distance);
 
-				// We want to proceed down into child-nodes that are at distances
-				// hamming(search_hash, node_hash) - search distance -> hamming(search_hash, node_hash) + search distance
-				// from the current node.
-				// As such, we only need to perform one distance op, and just report to search
-				// the relevant nodes.
+				// By the triangle inequality, matches can only be in child nodes at
+				// distances hamming(search_hash, node_hash) - search distance ->
+				// hamming(search_hash, node_hash) + search distance from this node.
 
 				Assert(distance >= 0);
 				Assert(distance <= 64);
 
-				minDistance = int_max(distance-queryDistance,  0);
-				maxDistance = int_min(distance+queryDistance, 64);
-
-				for (i = minDistance; i <= maxDistance; i++)
-				{
-
-					fprintf_to_ereport("Out Nodes: %d, inserting node number %d", out->nNodes, i);
-					out->nodeNumbers[out->nNodes] = i;
-					out->nNodes++;
-				}
+				minDistance = int_max(minDistance, distance - queryDistance);
+				maxDistance = int_min(maxDistance, distance + queryDistance);
 				break;
 
 			case RTOverLeftStrategyNumber:
-				// With a search distance of 0, we just
-				// calculate the node->child object distance, and return the node
-				// at that distance.
+				// Equality: only the child at exactly the prefix->value distance.
 				fprintf_to_ereport("bktree_inner_consistent RTEqualStrategyNumber");
 				distance = f_hamming(DatumGetInt64(in->prefixDatum), DatumGetInt64(in->scankeys[i].sk_argument));
 
-				out->nodeNumbers[out->nNodes] = distance;
-				out->nNodes++;
+				minDistance = int_max(minDistance, distance);
+				maxDistance = int_min(maxDistance, distance);
 				break;
 
 			default:
 				elog(ERROR, "unrecognized strategy number: %d", in->scankeys[i].sk_strategy);
 				break;
 		}
+	}
+
+	for (node = minDistance; node <= maxDistance; node++)
+	{
+		fprintf_to_ereport("Out Nodes: %d, inserting node number %d", out->nNodes, node);
+		out->nodeNumbers[out->nNodes] = node;
+		out->nNodes++;
 	}
 	PG_RETURN_VOID();
 }

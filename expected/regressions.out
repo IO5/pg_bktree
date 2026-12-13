@@ -99,5 +99,64 @@ SELECT count(*) FROM reg_hashes WHERE a = 777;
   3000
 (1 row)
 
+--
+-- Bug 2: with several scan keys, inner_consistent appended each key's
+-- child nodes to one list instead of intersecting them. Children were
+-- visited twice (duplicate rows), the 65-entry nodeNumbers array could
+-- overflow, and the shared loop counter could make the loop run forever
+-- (backend crash with SIGSEGV).
+--
+-- Duplicate rows: should be 3000 rows, 3000 distinct ids.
+SELECT count(*), count(DISTINCT id) FROM reg_hashes
+WHERE a <@ (777, 0) AND a <@ (777, 1) AND a <@ (777, 64);
+ count | count 
+-------+-------
+  3000 |  3000
+(1 row)
+
+-- Used to crash the server.
+SELECT count(*), count(DISTINCT id) FROM reg_hashes
+WHERE a <@ (777, 0) AND a <@ (777, 1) AND a <@ (777, 0);
+ count | count 
+-------+-------
+  3000 |  3000
+(1 row)
+
+-- Keys narrowing each other, compared with a sequential scan below.
+CREATE TEMP TABLE reg_multi_idx AS
+SELECT p.id, r1, r2,
+       (SELECT count(*) FROM reg_hashes
+        WHERE a <@ row(p.a, r1)::bktree_area
+          AND a <@ row(p.a # 3, r2)::bktree_area) AS n_area,
+       (SELECT count(*) FROM reg_hashes
+        WHERE a <@ row(p.a, r1)::bktree_area AND a = p.a) AS n_eq
+FROM reg_hashes p, (VALUES (0), (1), (3), (8), (64)) v1(r1),
+     (VALUES (0), (2), (5), (64)) v2(r2)
+WHERE p.id % 50 = 0;
 RESET enable_seqscan;
 RESET enable_bitmapscan;
+SET enable_indexscan = off;
+SET enable_indexonlyscan = off;
+SET enable_bitmapscan = off;
+CREATE TEMP TABLE reg_multi_seq AS
+SELECT p.id, r1, r2,
+       (SELECT count(*) FROM reg_hashes
+        WHERE a <@ row(p.a, r1)::bktree_area
+          AND a <@ row(p.a # 3, r2)::bktree_area) AS n_area,
+       (SELECT count(*) FROM reg_hashes
+        WHERE a <@ row(p.a, r1)::bktree_area AND a = p.a) AS n_eq
+FROM reg_hashes p, (VALUES (0), (1), (3), (8), (64)) v1(r1),
+     (VALUES (0), (2), (5), (64)) v2(r2)
+WHERE p.id % 50 = 0;
+RESET enable_indexscan;
+RESET enable_indexonlyscan;
+RESET enable_bitmapscan;
+-- Expect 0 mismatches.
+SELECT count(*) AS probes,
+       count(*) FILTER (WHERE i.n_area <> s.n_area OR i.n_eq <> s.n_eq) AS mismatches
+FROM reg_multi_idx i JOIN reg_multi_seq s USING (id, r1, r2);
+ probes | mismatches 
+--------+------------
+   2800 |          0
+(1 row)
+
